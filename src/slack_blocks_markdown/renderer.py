@@ -4,6 +4,7 @@ Slack Blocks Renderer for Mistletoe
 This module provides a custom renderer that converts Markdown to Slack Block Kit blocks.
 """
 
+from collections.abc import Iterator
 from typing import Any, cast
 
 from mistletoe import block_token, span_token  # type: ignore[import-untyped]
@@ -342,29 +343,40 @@ class SlackBlocksRenderer(BaseRenderer):
 
         return ""
 
+    def _quoted_list_lines(
+        self, token: block_token.List, indent: str = ""
+    ) -> Iterator[list[dict[str, Any]]]:
+        """Represent list items as inline parts inside a rich_text_quote."""
+        for index, item in enumerate(token.children or ()):
+            marker = "• " if token.start is None else f"{token.start + index}. "
+            for child in item.children or ():
+                if isinstance(child, block_token.List):
+                    yield from self._quoted_list_lines(child, indent + "  ")
+                    continue
+
+                parts = self._render_to_rich_text_parts(child)
+                if parts:
+                    yield [{"type": "text", "text": indent + marker}, *parts]
+                    # Align continuation paragraphs without repeating the marker.
+                    marker = " " * len(marker)
+
     def render_quote(self, token: block_token.Quote) -> str:
         """
         Render blockquote as RichTextBlock with RichTextQuoteElement.
         """
-        # Collect rich text elements from all paragraphs within the quote
+        lines: list[list[dict[str, Any]]] = []
+        for child in token.children or ():
+            if isinstance(child, block_token.Paragraph):
+                lines.append(self._render_to_rich_text_parts(child))
+            elif isinstance(child, block_token.List):
+                lines.extend(self._quoted_list_lines(child))
+
         quote_elements: list[dict[str, Any]] = []
-
-        if token.children:
-            children_list = list(token.children)
-            for i, child in enumerate(children_list):
-                # Process paragraph content with formatting
-                if (
-                    isinstance(child, block_token.Paragraph)
-                    and hasattr(child, "children")
-                    and child.children
-                ):
-                    for span_child in child.children:
-                        parts = self._render_to_rich_text_parts(span_child)
-                        quote_elements.extend(parts)
-
-                    # Add line breaks between paragraphs (except after the last one)
-                    if i < len(children_list) - 1:
-                        quote_elements.append({"type": "text", "text": "\n"})
+        for line in lines:
+            if line:
+                if quote_elements:
+                    quote_elements.append({"type": "text", "text": "\n"})
+                quote_elements.extend(line)
 
         if quote_elements:
             # Create RichTextBlock with RichTextQuoteElement
