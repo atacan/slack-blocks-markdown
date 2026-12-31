@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Lists inside blockquotes now retain their text, markers, indentation, and inline formatting (#4).
+
 ## [0.2.1] - 2025-12-15
 
 ### Fixed

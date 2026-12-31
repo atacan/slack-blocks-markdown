@@ -151,6 +151,37 @@ class TestFunctionEquivalence:
     """Test that both functions produce equivalent results"""
 
     @pytest.mark.parametrize(
+        ("markdown", "expected"),
+        [
+            ("> - Pack lunch\n> - Bring water", "• Pack lunch\n• Bring water"),
+            (
+                "> - Pack lunch\n>\n>   Include fruit\n> - Bring water",
+                "• Pack lunch\n  Include fruit\n• Bring water",
+            ),
+            (
+                "> Checklist\n>\n> 3. Pack lunch\n>    - Fruit\n> 4. Bring water\n>\n> Done",
+                "Checklist\n3. Pack lunch\n  • Fruit\n4. Bring water\nDone",
+            ),
+        ],
+    )
+    def test_list_inside_blockquote(self, markdown, expected):
+        blocks = markdown_to_blocks(markdown)
+        assert [b.to_dict() for b in markdown_to_block_objects(markdown)] == blocks
+        assert len(blocks) == 1
+        (quote,) = blocks[0]["elements"]
+        assert quote["type"] == "rich_text_quote"
+        assert "".join(part["text"] for part in quote["elements"]) == expected
+
+    def test_quoted_list_keeps_inline_formatting(self):
+        blocks = markdown_to_blocks("> - **Read** [guide](https://example.com)")
+        (quote,) = blocks[0]["elements"]
+        parts = quote["elements"]
+        assert any(
+            p.get("style", {}).get("bold") and p["text"] == "Read" for p in parts
+        )
+        assert {"type": "link", "text": "guide", "url": "https://example.com"} in parts
+
+    @pytest.mark.parametrize(
         "markdown",
         [
             "# Simple Header",
